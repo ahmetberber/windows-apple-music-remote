@@ -98,12 +98,13 @@ exists).
   so playlists open instantly; tap the reload button in a playlist to re-read
   it after you change it in Apple Music.
 - Built and tested with Apple Music's interface in **English**. Search finds
-  the sections of the results page by their English names ("Songs", "Top
-  Results"), so it is expected not to work in other languages, and the repeat
-  state is read from the button's English name, so it may display as off
-  (the button itself still works). Everything else uses language-independent
-  identifiers but has not been tested in another language. Reports and fixes
-  for other languages are welcome.
+  the sections of the results page by their names, which are known for English
+  and French (the French names come from a user's report), so it is expected
+  not to work in other languages. The repeat state is read from the button's
+  English name, so elsewhere it may display as off (the button itself still
+  works). Everything else uses language-independent identifiers. To add a
+  language, add its names to `SEARCH_NAMES` in `apple-music-remote.py`; reports
+  and fixes are welcome.
 - Search returns the "Songs" section of the results page (the top handful of
   matches), and the Up Next view is read-only — Apple Music's queue rows
   don't respond to programmatic activation.
