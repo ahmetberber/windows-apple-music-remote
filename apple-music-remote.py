@@ -69,9 +69,19 @@ QUEUE_LIST_AUTOMATION_ID = "PlayQueueListView"
 TRACK_DURATION_RE = re.compile(r"^\d+:\d{2}(:\d{2})?$")
 
 # Repeat state is read from the transport-bar button's accessible name.
-# These names come from the English UI; other locales fall back to "none"
+# Names are known for English and French; other locales fall back to "none"
 # (the cycle button itself still works regardless of locale).
-REPEAT_STATES = {"Do Not Repeat": "none", "Repeat All": "all", "Repeat One": "one"}
+REPEAT_STATES = {
+    "Do Not Repeat": "none", "Repeat All": "all", "Repeat One": "one",                 # English
+    "Ne pas répéter": "none", "Tout répéter": "all", "Répéter un élément": "one",     # French
+}
+
+# The search results page has no language-independent identifiers, so it is
+# found by its accessible names. To support another language, add its names.
+SEARCH_NAMES = (
+    {"content": "Content", "songs": "Songs", "top": "Top Results"},             # English
+    {"content": "Contenu", "songs": "Morceaux", "top": "Les plus populaires"},  # French
+)
 
 PAGE = r"""<!doctype html><html lang=en><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
@@ -864,7 +874,7 @@ def _find_apple_music_hwnd() -> Optional[int]:
     def visit(hwnd, _):
         if _user32.IsWindowVisible(hwnd):
             _user32.GetWindowTextW(hwnd, text, 256)
-            title = text.value
+            title = text.value.replace("\xa0", " ")  # French uses a non-breaking space
             if APPLE_MUSIC_WINDOW in title:
                 _user32.GetClassNameW(hwnd, text, 256)
                 if text.value == APPLE_MUSIC_WINDOW_CLASS:
@@ -950,11 +960,12 @@ class Uia(threading.Thread):
             raise RuntimeError("Apple Music window not found")
         return self._iuia.ElementFromHandle(self._hwnd)
 
-    def _condition(self, aid=None, name=None, ctype=None):
+    def _condition(self, aid=None, name=None, ctype=None, pid=None):
         parts = [self._iuia.CreatePropertyCondition(prop, value)
                  for prop, value in ((_PROP.AutomationIdProperty, aid),
                                      (_PROP.NameProperty, name),
-                                     (_PROP.ControlTypeProperty, ctype))
+                                     (_PROP.ControlTypeProperty, ctype),
+                                     (_PROP.ProcessIdProperty, pid))
                  if value is not None]
         condition = parts[0]
         for part in parts[1:]:
@@ -1242,12 +1253,20 @@ class Uia(threading.Thread):
         title = (title_cell.CurrentName if title_cell else "") or ""
         self._control(buttons[-1]).GetInvokePattern().Invoke(waitTime=0)
 
+        def menu_items():
+            yield from self._find_all(window, ctype=_TYPE.MenuItemControl)
+            # The menu can also open as a popup of its own, next to the window.
+            # Only look at this app's: another app's menu item may match the title.
+            for popup in self._find_all(self._iuia.GetRootElement(), _CHILDREN,
+                                        pid=window.CurrentProcessId):
+                yield from self._find_all(popup, ctype=_TYPE.MenuItemControl)
+
         def play_item():
-            for item in self._find_all(window, ctype=_TYPE.MenuItemControl):
+            for item in menu_items():
                 name = item.CurrentName or ""
                 # Match 'Play "<title>"' by title so it works in any locale;
-                # the quoted form is the English fallback for very short titles.
-                if (title and title[:10] in name) or name.startswith("Play “"):
+                # the quoted forms are the fallback when the title is not found.
+                if (title and title[:10] in name) or name.startswith(("Play “", "Lire «")):
                     return item
             return None
 
@@ -1287,10 +1306,13 @@ class Uia(threading.Thread):
 
     # -- search -----------------------------------------------------------
 
-    def _search_section(self, window, name: str):
-        """Find a named section ('Songs', 'Top Results', ...) on the results page."""
-        content = self._find(window, ctype=_TYPE.GroupControl, name="Content")
-        return self._find(content, ctype=_TYPE.ListItemControl, name=name) if content else None
+    def _search_section(self, window, section: str):
+        """Find a section ("songs" or "top") on the results page."""
+        for names in SEARCH_NAMES:
+            content = self._find(window, ctype=_TYPE.GroupControl, name=names["content"])
+            if content:
+                return self._find(content, ctype=_TYPE.ListItemControl, name=names[section])
+        return None
 
     def _search_rows(self, section) -> list:
         snapshot = self._snapshot(section)
@@ -1312,7 +1334,7 @@ class Uia(threading.Thread):
         box = self._find(window, aid="TextBox", ctype=_TYPE.EditControl)
         if box is None:
             raise RuntimeError("search box not found")
-        stale = self._search_section(window, "Songs")
+        stale = self._search_section(window, "songs")
         stale_id = stale.GetRuntimeId() if stale else None
         self._control(box).GetValuePattern().SetValue(query, waitTime=0)
         self._control(self._button(window, "QueryButton")).GetInvokePattern().Invoke(waitTime=0)
@@ -1321,13 +1343,13 @@ class Uia(threading.Thread):
         while time.monotonic() - started < 10:
             time.sleep(0.1)
             elapsed = time.monotonic() - started
-            songs = self._search_section(window, "Songs")
+            songs = self._search_section(window, "songs")
             if songs is not None:
                 # A results page from the previous search may still be showing;
                 # only trust it once it has been replaced (or clearly isn't going to be).
                 if stale_id is None or songs.GetRuntimeId() != stale_id or elapsed > 1.6:
                     return songs
-            elif self._search_section(window, "Top Results") is not None and (stale_id is None or elapsed > 1.0):
+            elif self._search_section(window, "top") is not None and (stale_id is None or elapsed > 1.0):
                 # Sections render one by one; give Songs a moment to follow.
                 top_results_since = top_results_since or time.monotonic()
                 if time.monotonic() - top_results_since > 0.7:
@@ -1365,7 +1387,7 @@ class Uia(threading.Thread):
         row = None
         if self._search and self._search[0] == query:
             # The results page is normally still on screen: play from it directly.
-            section = self._search_section(window, "Songs")
+            section = self._search_section(window, "songs")
             row = self._pick_row(self._search_rows(section), index, row_id) if section else None
         if row is None:  # the app has navigated away; run the search again
             section = self._do_search(window, query)
