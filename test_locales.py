@@ -98,6 +98,17 @@ class SearchSections(TestCase):
         self.assertIsNone(uia()._search_section(node(TYPE.WindowControl), "songs"))
 
 
+class RepeatState(TestCase):
+    def test_english_and_french(self):
+        for names in (("Do Not Repeat", "Repeat All", "Repeat One"),
+                      ("Ne pas répéter", "Tout répéter", "Répéter un élément")):
+            for name, state in zip(names, ("none", "all", "one")):
+                bridge = uia()
+                bridge._window = lambda: None
+                bridge._button = lambda window, aid: Obj(CurrentName=name, control=MagicMock())
+                self.assertEqual(bridge.refresh_modes()["repeat"], state)
+
+
 class PlayMenu(TestCase):
     def play(self, label, title, in_window):
         """Play a row whose menu opens inside the window or as its own popup."""

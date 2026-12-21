@@ -101,10 +101,10 @@ exists).
   the sections of the results page by their names, which are known for English
   and French (the French names come from a user's report), so it is expected
   not to work in other languages. The repeat state is read from the button's
-  English name, so elsewhere it may display as off (the button itself still
-  works). Everything else uses language-independent identifiers. To add a
-  language, add its names to `SEARCH_NAMES` in `apple-music-remote.py`; reports
-  and fixes are welcome.
+  name, also known for English and French, so elsewhere it may display as off
+  (the button itself still works). Everything else uses language-independent
+  identifiers. To add a language, add its names to `SEARCH_NAMES` and
+  `REPEAT_STATES` in `apple-music-remote.py`; reports and fixes are welcome.
 - Search returns the "Songs" section of the results page (the top handful of
   matches), and the Up Next view is read-only — Apple Music's queue rows
   don't respond to programmatic activation.

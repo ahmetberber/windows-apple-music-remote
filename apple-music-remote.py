@@ -69,9 +69,12 @@ QUEUE_LIST_AUTOMATION_ID = "PlayQueueListView"
 TRACK_DURATION_RE = re.compile(r"^\d+:\d{2}(:\d{2})?$")
 
 # Repeat state is read from the transport-bar button's accessible name.
-# These names come from the English UI; other locales fall back to "none"
+# Names are known for English and French; other locales fall back to "none"
 # (the cycle button itself still works regardless of locale).
-REPEAT_STATES = {"Do Not Repeat": "none", "Repeat All": "all", "Repeat One": "one"}
+REPEAT_STATES = {
+    "Do Not Repeat": "none", "Repeat All": "all", "Repeat One": "one",                 # English
+    "Ne pas répéter": "none", "Tout répéter": "all", "Répéter un élément": "one",     # French
+}
 
 # The search results page has no language-independent identifiers, so it is
 # found by its accessible names. To support another language, add its names.
